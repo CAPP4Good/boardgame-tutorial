@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<!--
+  ex5.html: click a square to rewrite its rule. The game saves
+  itself in the browser, so a refresh does not lose anything.
+  Open it by double-clicking. No installs needed.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Party Path · Example 5</title>
+  <style>
+    body {
+      background: #10102a;
+      color: white;
+      font-family: monospace;
+      max-width: 480px;
+      margin: 20px auto;
+    }
+
+    h1 {
+      color: gold;
+      text-align: center;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      font-family: inherit;
+      font-size: 14px;
+      background: #10102a;
+      color: gold;
+      border: 2px solid gold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: gold;
+      color: #10102a;
+    }
+
+    .screen {
+      text-align: center;
+      padding: 40px 20px;
+    }
+
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px;
+      border: 2px solid deepskyblue;
+    }
+
+    .message {
+      min-height: 40px;
+      margin: 8px 0;
+      padding: 8px;
+      border: 2px solid gold;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+
+    .square {
+      background: #2a2a5e;
+      border: 2px solid #44448a;
+      padding: 4px;
+      min-height: 70px;
+      text-align: center;
+      font-size: 10px;
+      position: relative;
+      cursor: pointer;
+    }
+
+    .square:hover {
+      background: #3a3a7e;
+    }
+
+    .edited {
+      position: absolute;
+      top: 2px;
+      right: 4px;
+      color: hotpink;
+    }
+
+    .start { border-color: limegreen; }
+    .bonus { border-color: gold; }
+    .danger { border-color: crimson; }
+    .special { border-color: deepskyblue; }
+    .end { border-color: hotpink; }
+
+    .num {
+      color: gray;
+      font-size: 9px;
+    }
+
+    .dice-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .dice {
+      width: 48px;
+      height: 48px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      background: white;
+      color: #10102a;
+      border: 3px solid limegreen;
+    }
+
+    .dice.rolling {
+      animation: spin 0.6s linear;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg) scale(1); }
+      50%  { transform: rotate(360deg) scale(1.3); }
+      to   { transform: rotate(720deg) scale(1); }
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal {
+      width: 90%;
+      max-width: 360px;
+      padding: 16px;
+      background: #10102a;
+      border: 3px solid deepskyblue;
+    }
+
+    .modal label {
+      display: block;
+      margin-top: 8px;
+      color: deepskyblue;
+    }
+
+    .modal input,
+    .modal textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px;
+      font-family: inherit;
+      background: #2a2a5e;
+      color: white;
+      border: 1px solid deepskyblue;
+    }
+
+    .tokens {
+      display: flex;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .token {
+      width: 16px;
+      height: 16px;
+      margin-top: 4px;
+      border-radius: 50%;
+      border: 2px solid white;
+    }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="modal"></div>
+
+  <script>
+    // ---------- DATA: the squares the game starts with ----------
+    const DEFAULT_SQUARES = [
+      { type: 'start',   title: 'START',        desc: 'Everyone say hi!' },
+      { type: 'normal',  title: 'Story time',   desc: 'Tell the funniest thing that happened to you this year.' },
+      { type: 'bonus',   title: 'Lucky break',  desc: 'Move forward 1.', effect: 'forward1' },
+      { type: 'normal',  title: 'Sing it',      desc: 'Sing the chorus of any song. Loudly.' },
+      { type: 'danger',  title: 'Slipped',      desc: 'Go back 2.', effect: 'back2' },
+      { type: 'normal',  title: 'Compliment',   desc: 'Say something nice about another player.' },
+      { type: 'bonus',   title: 'Second wind',  desc: 'Roll again.', effect: 'rollagain' },
+      { type: 'normal',  title: 'Impressions',  desc: 'Do your best impression of a famous person.' },
+      { type: 'danger',  title: 'Nap time',     desc: 'You fell asleep. Skip your next turn.', effect: 'skipturn' },
+      { type: 'normal',  title: 'Two truths',   desc: 'Say two truths and a lie. Others guess the lie.' },
+      { type: 'bonus',   title: 'Shortcut',     desc: 'Move forward 2.', effect: 'forward2' },
+      { type: 'normal',  title: 'Dance break',  desc: 'Show everyone your best dance move.' },
+      { type: 'special', title: 'Rule maker',   desc: 'Invent a new rule for the game.', effect: 'createrule' },
+      { type: 'normal',  title: 'Hot take',     desc: 'Share an unpopular opinion.' },
+      { type: 'danger',  title: 'Wrong turn',   desc: 'Go back 2.', effect: 'back2' },
+      { type: 'normal',  title: 'Charades',     desc: 'Act out a movie. No talking!' },
+      { type: 'bonus',   title: 'Good vibes',   desc: 'Roll again.', effect: 'rollagain' },
+      { type: 'normal',  title: 'Trivia',       desc: 'Ask the group a trivia question.' },
+      { type: 'danger',  title: 'Traffic jam',  desc: 'Skip your next turn.', effect: 'skipturn' },
+      { type: 'normal',  title: 'Throwback',    desc: 'Show an old photo from your phone.' },
+      { type: 'bonus',   title: 'Fast lane',    desc: 'Move forward 1.', effect: 'forward1' },
+      { type: 'normal',  title: 'Toast',        desc: 'Make a short toast to the group.' },
+      { type: 'danger',  title: 'So close',     desc: 'Go back 2.', effect: 'back2' },
+      { type: 'end',     title: 'FINISH',       desc: 'You made it!' },
+    ];
+    const LAST = DEFAULT_SQUARES.length - 1;
+
+    // ---------- BOARD SHAPE: a snake path on a 6 x 4 grid ----------
+    const COLUMNS = 6;
+    const ROWS = 4;
+
+    function buildPath() {
+      const path = [];
+      for (let row = 0; row < ROWS; row++) {
+        for (let i = 0; i < COLUMNS; i++) {
+          // even rows go left to right, odd rows go right to left
+          const col = (row % 2 === 0) ? i : COLUMNS - 1 - i;
+          path.push({ row: row, col: col });
+        }
+      }
+      return path;
+    }
+    const PATH = buildPath();
+
+    // ---------- STATE: everything that changes while you play ----------
+    const STORAGE_KEY = 'party-path';   // give your own game its own name here
+
+    function copyDefaultSquares() {
+      return DEFAULT_SQUARES.map(square => ({ ...square, edited: false }));
+    }
+
+    function newGameState() {
+      return {
+        phase: 'title',   // 'title' -> 'playing' -> 'won'
+        squares: copyDefaultSquares(),
+        editingIndex: null,   // which square the editor is open for, or null
+        players: [
+          { name: 'PLAYER 1', color: 'gold',        position: 0, skipNext: false },
+          { name: 'PLAYER 2', color: 'deepskyblue', position: 0, skipNext: false },
+        ],
+        turn: 0,          // index into players
+        message: 'Roll the dice to start.',
+        winner: null,
+        lastRoll: null,
+        rolling: false,   // true while the dice animation plays
+      };
+    }
+    let state = loadState();
+
+    // ---------- SAVING: keep the game in the browser's localStorage ----------
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return newGameState();
+        const loaded = JSON.parse(saved);
+        // the board in the code changed since the last save: start fresh
+        if (!loaded.squares || loaded.squares.length !== DEFAULT_SQUARES.length) {
+          return newGameState();
+        }
+        // the saved game was already over: new game, but keep the rules
+        if (loaded.phase === 'won') {
+          const fresh = newGameState();
+          fresh.squares = loaded.squares;
+          return fresh;
+        }
+        // always come back to the title screen, with no dice spinning and no editor open
+        loaded.phase = 'title';
+        loaded.rolling = false;
+        loaded.editingIndex = null;
+        return loaded;
+      } catch (error) {
+        return newGameState();   // the save was broken: start fresh
+      }
+    }
+
+    // ---------- ACTIONS: change the state, then render ----------
+    function startGame() {
+      state.phase = 'playing';
+      render();
+    }
+
+    function nextTurn() {
+      state.turn = (state.turn + 1) % state.players.length;
+    }
+
+    function rollDice() {
+      if (state.rolling) return;
+      const player = state.players[state.turn];
+
+      if (player.skipNext) {
+        player.skipNext = false;
+        state.message = `${player.name} skips this turn. Zzz...`;
+        nextTurn();
+        render();
+        return;
+      }
+
+      const roll = Math.floor(Math.random() * 6) + 1;
+      state.lastRoll = roll;
+      state.rolling = true;
+      render();                              // draws the spinning dice
+      setTimeout(() => movePlayer(roll), 600);   // ...then moves 0.6 seconds later
+    }
+
+    function movePlayer(roll) {
+      state.rolling = false;
+      const player = state.players[state.turn];
+      player.position = Math.min(player.position + roll, LAST);
+      const square = state.squares[player.position];
+      state.message = `${player.name} rolled a ${roll}. ${square.title}: ${square.desc}`;
+
+      const before = player.position;
+      const rollAgain = applyEffect(square.effect, player);
+      if (player.position !== before) {
+        state.message += ` Now on square ${player.position}.`;
+      }
+
+      if (player.position === LAST) {
+        state.phase = 'won';
+        state.winner = player.name;
+      } else if (!rollAgain) {
+        nextTurn();
+      }
+      render();
+    }
+
+    // Returns true if the same player should roll again.
+    function applyEffect(effect, player) {
+      switch (effect) {
+        case 'forward1':
+          player.position = Math.min(player.position + 1, LAST);
+          break;
+        case 'forward2':
+          player.position = Math.min(player.position + 2, LAST);
+          break;
+        case 'back2':
+          player.position = Math.max(player.position - 2, 0);
+          break;
+        case 'skipturn':
+          player.skipNext = true;
+          break;
+        case 'rollagain':
+          return true;
+        case 'createrule':
+          state.message += ' Click any square to rewrite it.';
+          break;
+      }
+      return false;
+    }
+
+    function playAgain() {
+      if (state.rolling) return;
+      const squares = state.squares;   // keep the rules people wrote
+      state = newGameState();
+      state.squares = squares;
+      state.phase = 'playing';
+      render();
+    }
+
+    // ---------- EDITING SQUARES ----------
+    function openEditor(index) {
+      if (state.rolling) return;
+      state.editingIndex = index;
+      render();
+    }
+
+    function closeEditor() {
+      state.editingIndex = null;
+      render();
+    }
+
+    function saveSquare() {
+      const square = state.squares[state.editingIndex];
+      square.title = document.getElementById('title-input').value.trim() || square.title;
+      square.desc = document.getElementById('desc-input').value.trim() || square.desc;
+      square.edited = true;
+      closeEditor();
+    }
+
+    function restoreSquare() {
+      const index = state.editingIndex;
+      state.squares[index] = { ...DEFAULT_SQUARES[index], edited: false };
+      closeEditor();
+    }
+
+    // Text typed by players must not be read as HTML.
+    function escapeHTML(text) {
+      return String(text)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    // ---------- RENDER: turn the state into HTML ----------
+    function render() {
+      saveState();   // every change goes through render, so this saves every change
+      const game = document.getElementById('game');
+      if (state.phase === 'title') {
+        game.innerHTML = renderTitle();
+      } else if (state.phase === 'won') {
+        game.innerHTML = renderWin();
+      } else {
+        game.innerHTML = renderGame();
+      }
+      document.getElementById('modal').innerHTML =
+        state.editingIndex === null ? '' : renderEditor(state.editingIndex);
+    }
+
+    function renderTitle() {
+      return `
+        <div class="screen">
+          <h1>PARTY PATH</h1>
+          <p>Roll the dice. Do what the square says.</p>
+          <button onclick="startGame()">PRESS START</button>
+        </div>`;
+    }
+
+    function renderGame() {
+      const player = state.players[state.turn];
+      return `
+        <div class="hud">
+          ${state.players.map(p => `<span style="color: ${p.color}">${escapeHTML(p.name)}: ${p.position}/${LAST}</span>`).join('')}
+        </div>
+        <div class="message">${escapeHTML(state.message)}</div>
+        <div class="board">${renderBoard()}</div>
+        <div class="dice-row">
+          <div class="dice ${state.rolling ? 'rolling' : ''}">${state.rolling ? '?' : (state.lastRoll || '?')}</div>
+          <button onclick="rollDice()" ${state.rolling ? 'disabled' : ''}>${escapeHTML(player.name)}: ROLL THE DICE</button>
+        </div>
+        <button onclick="playAgain()" ${state.rolling ? 'disabled' : ''}>NEW GAME (KEEPS YOUR RULES)</button>`;
+    }
+
+    function renderBoard() {
+      let html = '';
+      for (const [i, square] of state.squares.entries()) {
+        const spot = PATH[i];
+        const tokens = state.players
+          .filter(p => p.position === i)
+          .map(p => `<div class="token" style="background: ${p.color}"></div>`)
+          .join('');
+        html += `
+          <div class="square ${square.type}" style="grid-row: ${spot.row + 1}; grid-column: ${spot.col + 1}" onclick="openEditor(${i})">
+            <div class="num">${i}</div>
+            ${square.edited ? '<div class="edited">✎</div>' : ''}
+            ${escapeHTML(square.title)}
+            <div class="tokens">${tokens}</div>
+          </div>`;
+      }
+      return html;
+    }
+
+    function renderWin() {
+      return `
+        <div class="screen">
+          <h1>${escapeHTML(state.winner)} WINS!</h1>
+          <p>${escapeHTML(state.message)}</p>
+          <button onclick="playAgain()">PLAY AGAIN</button>
+        </div>`;
+    }
+
+    function renderEditor(index) {
+      const square = state.squares[index];
+      return `
+        <div class="overlay">
+          <div class="modal">
+            <h2>EDIT SQUARE ${index}</h2>
+            <label for="title-input">Title</label>
+            <input id="title-input" maxlength="14" value="${escapeHTML(square.title)}">
+            <label for="desc-input">What happens here?</label>
+            <textarea id="desc-input" rows="3" maxlength="200">${escapeHTML(square.desc)}</textarea>
+            <button onclick="saveSquare()">SAVE</button>
+            <button onclick="closeEditor()">CANCEL</button>
+            ${square.edited ? '<button onclick="restoreSquare()">RESTORE ORIGINAL</button>' : ''}
+          </div>
+        </div>`;
+    }
+
+    render();
+  </script>
+</body>
+</html>

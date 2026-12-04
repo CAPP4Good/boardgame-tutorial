@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!--
+  ex1.html: a board written by hand in pure HTML and CSS.
+  No JavaScript yet. The button does nothing.
+  Open it by double-clicking. No installs needed.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Party Path · Example 1</title>
+  <style>
+    body {
+      background: #10102a;
+      color: white;
+      font-family: monospace;
+      max-width: 480px;
+      margin: 20px auto;
+    }
+
+    h1 {
+      color: gold;
+      text-align: center;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+
+    .square {
+      background: #2a2a5e;
+      border: 2px solid #44448a;
+      padding: 8px;
+      min-height: 70px;
+      text-align: center;
+    }
+
+    .start { border-color: limegreen; }
+    .bonus { border-color: gold; }
+    .danger { border-color: crimson; }
+    .end { border-color: hotpink; }
+
+    .num {
+      color: gray;
+      font-size: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>PARTY PATH</h1>
+  <p>A board game where the squares tell you what to do.</p>
+
+  <div class="board">
+    <div class="square start">
+      <div class="num">0</div>
+      START
+    </div>
+    <div class="square">
+      <div class="num">1</div>
+      Tell a story
+    </div>
+    <div class="square bonus">
+      <div class="num">2</div>
+      Lucky! +1
+    </div>
+    <div class="square">
+      <div class="num">3</div>
+      Sing a song
+    </div>
+    <div class="square danger">
+      <div class="num">4</div>
+      Oops! Back 2
+    </div>
+    <div class="square end">
+      <div class="num">5</div>
+      FINISH
+    </div>
+  </div>
+
+  <button>ROLL THE DICE</button>
+</body>
+</html>
